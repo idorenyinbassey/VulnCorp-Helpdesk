@@ -90,7 +90,9 @@ comments or pull requests. Set secrets only through Wasmer's secret manager.
 - Confirm direct access to the Wasmer hostname is still protected.
 - Confirm the lab is not connected to production systems or sensitive data.
 
-The Wasmer PHP runtime uses `config/php.ini` to load the access guard before
-PHP requests. The PHP built-in server uses `wasmer/router.php` so static assets
-also pass through that guard. The `/data` volume stores PHP sessions and
-gateway rate-limit state across app restarts.
+The repository's `Anybuild` definition explicitly starts PHPix with
+`wasmer/router.php` as its router. The root `php.ini` is staged by Anybuild into
+PHP's scan directory and loads `wasmer/access_guard.php` before PHP requests.
+The older `config/php.ini` is not the file Anybuild's PHP provider stages.
+The `/data` volume stores PHP sessions and gateway rate-limit state across app
+restarts.

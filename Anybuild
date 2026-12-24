@@ -1,0 +1,18 @@
+load("//anybuild/tools:php.bzl", "php_build", "php_config", "php_serve")
+
+config = php_config(
+    schema = 1,
+    php_version = "8.3",
+    phpix = True,
+)
+
+build = php_build(config)
+
+php_serve(
+    config,
+    build,
+    name = "vulncorp-helpdesk-lab",
+    commands = {
+        "start": "phpix -S 0.0.0.0:$PORT -t /app /app/wasmer/router.php",
+    },
+)
