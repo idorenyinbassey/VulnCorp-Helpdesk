@@ -1,6 +1,6 @@
 kind: wasmer.io/App.v0
 name: vulncorp-helpdesk-lab
-owner: REPLACE_WITH_YOUR_WASMER_NAMESPACE
+owner: idorenyinbassey
 package: .
 
 redirect:
