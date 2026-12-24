@@ -12,4 +12,3 @@ runner = "wasi"
 
 [command.annotations.wasi]
 main-args = ["-t", "/app", "-S", "0.0.0.0:8080"]
-env = ["PHPRC=/config/"]
