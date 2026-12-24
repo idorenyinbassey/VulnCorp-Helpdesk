@@ -97,16 +97,24 @@ if ($cf_configured) {
 
 // Shared-password mode. Keep this cookie separate from the Helpdesk's
 // intentionally vulnerable PHPSESSID so logout and lab exercises are unaffected.
-$password = (string) getenv('VULNCORP_GATEWAY_PASSWORD');
+// PHP deployments differ in which environment-variable interfaces they populate.
+$password = getenv('VULNCORP_GATEWAY_PASSWORD');
+if (!is_string($password) || $password === '') {
+    $password = isset($_ENV['VULNCORP_GATEWAY_PASSWORD']) &&
+        is_string($_ENV['VULNCORP_GATEWAY_PASSWORD'])
+        ? $_ENV['VULNCORP_GATEWAY_PASSWORD']
+        : '';
+}
+if ($password === '' && isset($_SERVER['VULNCORP_GATEWAY_PASSWORD']) &&
+    is_string($_SERVER['VULNCORP_GATEWAY_PASSWORD'])) {
+    $password = $_SERVER['VULNCORP_GATEWAY_PASSWORD'];
+}
+$password = (string) $password;
+
 if (strlen($password) < 20) {
-    // Temporary deployment diagnostic: disclose presence and length only, never the secret.
-    $password_length = strlen($password);
-    $password_state = $password_length === 0 ? 'missing or empty' : 'present but too short';
     wasmer_access_deny(
         503,
-        'Student gateway is not configured. Ask the lab administrator. ' .
-        'Runtime diagnostic: password variable is ' . $password_state .
-        '; PHP received ' . $password_length . ' characters; 20 are required.'
+        'Student gateway is not configured. Ask the lab administrator.'
     );
 }
 
