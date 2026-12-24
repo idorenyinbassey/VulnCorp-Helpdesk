@@ -3,7 +3,7 @@ load("//anybuild/tools:php.bzl", "php_build", "php_config", "php_serve")
 config = php_config(
     schema = 1,
     php_version = "8.3",
-    phpix = True,
+    phpix = False,
 )
 
 build = php_build(config)
@@ -13,6 +13,6 @@ php_serve(
     build,
     name = "vulncorp-helpdesk",
     commands = {
-        "start": "phpix -S 0.0.0.0:$PORT -t /app",
+        "start": "php -S 0.0.0.0:$PORT -t /app",
     },
 )
