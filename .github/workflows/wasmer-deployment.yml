@@ -1,6 +1,9 @@
 name: Wasmer deployment checks
 
 on:
+  push:
+    branches:
+      - feature/wasmer-edge-deployment
   pull_request:
     paths:
       - 'includes/db.php'
