@@ -9,6 +9,7 @@ on:
     paths:
       - 'includes/db.php'
       - 'includes/header.php'
+      - 'index.php'
       - 'scripts/wasmer-init-db.php'
       - 'wasmer/**'
       - 'config/**'
@@ -41,6 +42,7 @@ jobs:
         run: |
           php -l includes/db.php
           php -l includes/header.php
+          php -l index.php
           php -l scripts/wasmer-init-db.php
           php -l wasmer/access_guard.php
 
@@ -92,6 +94,9 @@ jobs:
           css = pathlib.Path("assets/style.css").read_text()
           assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in header
           assert "assets/style.css?v=mobile-1" in header
+          landing = pathlib.Path("index.php").read_text()
+          assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in landing
+          assert "assets/style.css?v=mobile-1" in landing
           assert "@media (max-width: 768px)" in css
           assert "@media (max-width: 600px)" in css
           assert "overflow-x:auto" in css
