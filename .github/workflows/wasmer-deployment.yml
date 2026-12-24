@@ -57,16 +57,17 @@ jobs:
           app = yaml.safe_load(pathlib.Path("app.yaml").read_text())
           assert app["kind"] == "wasmer.io/App.v0"
           assert app["name"] == "vulncorp-helpdesk"
-          assert app["env"]["PHPRC"] == "/config/"
+          assert "PHPRC" not in app.get("env", {})
           assert app["capabilities"]["database"]["engine"] == "mysql"
           assert app["locality"]["regions"] == ["fr-roub1"]
           assert any(v["mount"] == "/data" for v in app["volumes"])
 
           manifest = tomllib.loads(pathlib.Path("wasmer.toml").read_text())
           command = manifest["command"][0]
+          wasi = command["annotations"]["wasi"]
           assert command["module"] == "php/php:php"
-          assert "env" not in command["annotations"]["wasi"]
-          assert command["annotations"]["wasi"]["main-args"] == [
+          assert wasi["env"] == ["PHPRC=/config/"]
+          assert wasi["main-args"] == [
               "-t", "/app", "-S", "0.0.0.0:8080"
           ]
 
