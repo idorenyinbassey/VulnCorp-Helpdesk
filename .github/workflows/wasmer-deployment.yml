@@ -86,7 +86,7 @@ jobs:
 
           assert '"start": "phpix -S 0.0.0.0:$PORT -t /app"' in anybuild
           assert "/app/wasmer/router.php" not in anybuild
-          assert "php_serve(" in anybuild and "phpix = True" in anybuild
+          assert "php_serve(" in anybuild and "phpix = False" in anybuild
           assert 'name = "vulncorp-helpdesk"' in anybuild
 
           # Keep the gateway implementation available for a later secure re-enable.
