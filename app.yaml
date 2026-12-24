@@ -3,9 +3,6 @@ name: vulncorp-helpdesk
 owner: idorenyinbassey
 package: .
 
-env:
-  PHPRC: /config/
-
 redirect:
   force_https: true
 
