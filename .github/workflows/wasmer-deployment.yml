@@ -88,6 +88,12 @@ jobs:
 
           # Keep the gateway implementation available for a later secure re-enable.
           assert "VULNCORP_GATEWAY_PASSWORD" in guard
+          assert "getenv('VULNCORP_GATEWAY_PASSWORD')" in guard
+          assert "$_ENV['VULNCORP_GATEWAY_PASSWORD']" in guard
+          assert "$_SERVER['VULNCORP_GATEWAY_PASSWORD']" in guard
+          assert "password variable is" not in guard
+          assert "password_length" not in guard
+          assert "PHP received" not in guard
           assert "CF_ACCESS_JWT_ASSERTION" in guard
 
           # Guard the shared page chrome and CSS against losing mobile support.
