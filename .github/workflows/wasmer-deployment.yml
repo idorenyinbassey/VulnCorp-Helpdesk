@@ -1,0 +1,56 @@
+name: Wasmer deployment checks
+
+on:
+  pull_request:
+    paths:
+      - 'includes/db.php'
+      - 'scripts/wasmer-init-db.php'
+      - 'wasmer/**'
+      - 'config/**'
+      - 'app.yaml'
+      - 'wasmer.toml'
+      - '.github/workflows/wasmer-deployment.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  php-and-config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, openssl
+          coverage: none
+
+      - name: Lint deployment PHP
+        run: |
+          php -l includes/db.php
+          php -l scripts/wasmer-init-db.php
+          php -l wasmer/access_guard.php
+
+      - name: Validate Wasmer configuration
+        run: |
+          python -m pip install --disable-pip-version-check pyyaml
+          python - <<'PY'
+          import pathlib
+          import tomllib
+          import yaml
+
+          app = yaml.safe_load(pathlib.Path("app.yaml").read_text())
+          assert app["kind"] == "wasmer.io/App.v0"
+          assert app["capabilities"]["database"]["engine"] == "mysql"
+          assert app["locality"]["regions"] == ["fr-roub1"]
+          assert any(v["mount"] == "/data" for v in app["volumes"])
+
+          manifest = tomllib.loads(pathlib.Path("wasmer.toml").read_text())
+          command = manifest["command"][0]
+          assert command["module"] == "php/php:php"
+          assert "PHPRC=/config/" in command["annotations"]["wasi"]["env"]
+          print("Wasmer app.yaml and wasmer.toml are valid.")
+          PY
