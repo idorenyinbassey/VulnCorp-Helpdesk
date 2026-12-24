@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/wasmer-edge-deployment
+      - feature/shared-student-gateway
   pull_request:
     paths:
       - 'includes/db.php'
@@ -12,6 +13,7 @@ on:
       - 'config/**'
       - 'app.yaml'
       - 'wasmer.toml'
+      - 'WASMER_DEPLOYMENT.md'
       - '.github/workflows/wasmer-deployment.yml'
 
 permissions:
@@ -36,8 +38,9 @@ jobs:
           php -l includes/db.php
           php -l scripts/wasmer-init-db.php
           php -l wasmer/access_guard.php
+          php -l wasmer/router.php
 
-      - name: Validate Wasmer configuration
+      - name: Validate Wasmer configuration and access gate wiring
         run: |
           python -m pip install --disable-pip-version-check pyyaml
           python - <<'PY'
@@ -55,5 +58,14 @@ jobs:
           command = manifest["command"][0]
           assert command["module"] == "php/php:php"
           assert "PHPRC=/config/" in command["annotations"]["wasi"]["env"]
-          print("Wasmer app.yaml and wasmer.toml are valid.")
+          assert "/app/wasmer/router.php" in command["annotations"]["wasi"]["main-args"]
+
+          ini = pathlib.Path("config/php.ini").read_text()
+          guard = pathlib.Path("wasmer/access_guard.php").read_text()
+          router = pathlib.Path("wasmer/router.php").read_text()
+          assert "auto_prepend_file = /app/wasmer/access_guard.php" in ini
+          assert "VULNCORP_GATEWAY_PASSWORD" in guard
+          assert "CF_ACCESS_JWT_ASSERTION" in guard
+          assert "return false;" in router
+          print("Wasmer configuration and gateway wiring are valid.")
           PY
