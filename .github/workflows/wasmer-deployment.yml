@@ -71,6 +71,9 @@ jobs:
           assert "/app/wasmer/router.php" not in anybuild
           assert "php_serve(" in anybuild and "phpix = True" in anybuild
           assert "VULNCORP_GATEWAY_PASSWORD" in guard
+          assert "Runtime diagnostic: password variable is " in guard
+          assert "PHP received " in guard
+          assert "echo $password" not in guard
           assert "CF_ACCESS_JWT_ASSERTION" in guard
           print("Wasmer configuration and PHP gateway wiring are valid.")
           PY

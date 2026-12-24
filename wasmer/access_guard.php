@@ -99,7 +99,15 @@ if ($cf_configured) {
 // intentionally vulnerable PHPSESSID so logout and lab exercises are unaffected.
 $password = (string) getenv('VULNCORP_GATEWAY_PASSWORD');
 if (strlen($password) < 20) {
-    wasmer_access_deny(503, 'Student gateway is not configured. Ask the lab administrator.');
+    // Temporary deployment diagnostic: disclose presence and length only, never the secret.
+    $password_length = strlen($password);
+    $password_state = $password_length === 0 ? 'missing or empty' : 'present but too short';
+    wasmer_access_deny(
+        503,
+        'Student gateway is not configured. Ask the lab administrator. ' .
+        'Runtime diagnostic: password variable is ' . $password_state .
+        '; PHP received ' . $password_length . ' characters; 20 are required.'
+    );
 }
 
 session_save_path('/data/sessions');
