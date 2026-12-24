@@ -136,16 +136,26 @@ if ($csrf === '') {
     $csrf = $_SESSION['gateway_csrf'];
 }
 
-$rate_key = hash('sha256', (string) (isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : 'unknown'));
+$client_ip = (string) (isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : 'unknown');
+// Include the user agent in the bucket so students sharing a campus/NAT IP
+// do not all consume one small failure allowance.
+$user_agent = isset($_SERVER['HTTP_USER_AGENT']) ? substr((string) $_SERVER['HTTP_USER_AGENT'], 0, 256) : '';
+$rate_key = hash('sha256', $client_ip . "\\n" . $user_agent);
 $rate_file = '/data/gateway-rate-limit.json';
 $attempts = array();
 $rate_limited = false;
 $rate_handle = @fopen($rate_file, 'c+');
+if ($rate_handle !== false) {
+    @chmod($rate_file, 0600);
+}
 if ($rate_handle === false || !flock($rate_handle, LOCK_EX)) {
     wasmer_access_deny(503, 'Student gateway rate limiter is unavailable.');
 }
 $raw = stream_get_contents($rate_handle);
 $rate_data = $raw ? json_decode($raw, true) : array();
+if (!is_array($rate_data)) {
+    $rate_data = array();
+}
 if (is_array($rate_data) && isset($rate_data[$rate_key]) && is_array($rate_data[$rate_key])) {
     $attempts = array_values(array_filter($rate_data[$rate_key], function ($stamp) use ($now) {
         return is_numeric($stamp) && (int) $stamp > ($now - 900);
