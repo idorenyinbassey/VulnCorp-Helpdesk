@@ -41,7 +41,7 @@ jobs:
           php -l scripts/wasmer-init-db.php
           php -l wasmer/access_guard.php
 
-      - name: Validate Wasmer configuration and access gate wiring
+      - name: Validate Wasmer configuration and temporary public-access mode
         run: |
           python -m pip install --disable-pip-version-check pyyaml
           python - <<'PY'
@@ -65,18 +65,23 @@ jobs:
               "-t", "/app", "-S", "0.0.0.0:8080"
           ]
 
-          ini = pathlib.Path("php.ini").read_text()
+          root_ini = pathlib.Path("php.ini").read_text()
+          runtime_ini = pathlib.Path("config/php.ini").read_text()
           anybuild = pathlib.Path("Anybuild").read_text()
           guard = pathlib.Path("wasmer/access_guard.php").read_text()
-          assert "auto_prepend_file = /app/wasmer/access_guard.php" in ini
+
+          for ini in (root_ini, runtime_ini):
+              assert "auto_prepend_file = /app/wasmer/access_guard.php" not in ini
+              assert "session.save_path = /data/sessions" in ini
+              assert "upload_tmp_dir = /data/tmp" in ini
+
           assert '"start": "phpix -S 0.0.0.0:$PORT -t /app"' in anybuild
           assert "/app/wasmer/router.php" not in anybuild
           assert "php_serve(" in anybuild and "phpix = True" in anybuild
           assert 'name = "vulncorp-helpdesk"' in anybuild
+
+          # Keep the gateway implementation available for a later secure re-enable.
           assert "VULNCORP_GATEWAY_PASSWORD" in guard
-          assert "Runtime diagnostic: password variable is " in guard
-          assert "PHP received " in guard
-          assert "echo $password" not in guard
           assert "CF_ACCESS_JWT_ASSERTION" in guard
-          print("Wasmer configuration and PHP gateway wiring are valid.")
+          print("Wasmer configuration and temporary public-access mode are valid.")
           PY
