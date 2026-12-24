@@ -11,6 +11,8 @@ on:
       - 'scripts/wasmer-init-db.php'
       - 'wasmer/**'
       - 'config/**'
+      - 'Anybuild'
+      - 'php.ini'
       - 'app.yaml'
       - 'wasmer.toml'
       - 'WASMER_DEPLOYMENT.md'
@@ -60,10 +62,13 @@ jobs:
           assert "PHPRC=/config/" in command["annotations"]["wasi"]["env"]
           assert "/app/wasmer/router.php" in command["annotations"]["wasi"]["main-args"]
 
-          ini = pathlib.Path("config/php.ini").read_text()
+          ini = pathlib.Path("php.ini").read_text()
+          anybuild = pathlib.Path("Anybuild").read_text()
           guard = pathlib.Path("wasmer/access_guard.php").read_text()
           router = pathlib.Path("wasmer/router.php").read_text()
           assert "auto_prepend_file = /app/wasmer/access_guard.php" in ini
+          assert "phpix -S 0.0.0.0:$PORT -t /app /app/wasmer/router.php" in anybuild
+          assert "php_serve(" in anybuild and "phpix = True" in anybuild
           assert "VULNCORP_GATEWAY_PASSWORD" in guard
           assert "CF_ACCESS_JWT_ASSERTION" in guard
           assert "return false;" in router
