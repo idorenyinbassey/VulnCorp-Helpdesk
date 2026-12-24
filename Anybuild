@@ -11,7 +11,7 @@ build = php_build(config)
 php_serve(
     config,
     build,
-    name = "vulncorp-helpdesk-lab",
+    name = "vulncorp-helpdesk",
     commands = {
         "start": "phpix -S 0.0.0.0:$PORT -t /app",
     },

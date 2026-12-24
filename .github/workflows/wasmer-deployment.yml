@@ -51,6 +51,7 @@ jobs:
 
           app = yaml.safe_load(pathlib.Path("app.yaml").read_text())
           assert app["kind"] == "wasmer.io/App.v0"
+          assert app["name"] == "vulncorp-helpdesk"
           assert app["capabilities"]["database"]["engine"] == "mysql"
           assert app["locality"]["regions"] == ["fr-roub1"]
           assert any(v["mount"] == "/data" for v in app["volumes"])
@@ -70,6 +71,7 @@ jobs:
           assert '"start": "phpix -S 0.0.0.0:$PORT -t /app"' in anybuild
           assert "/app/wasmer/router.php" not in anybuild
           assert "php_serve(" in anybuild and "phpix = True" in anybuild
+          assert 'name = "vulncorp-helpdesk"' in anybuild
           assert "VULNCORP_GATEWAY_PASSWORD" in guard
           assert "Runtime diagnostic: password variable is " in guard
           assert "PHP received " in guard

@@ -1,5 +1,5 @@
 kind: wasmer.io/App.v0
-name: vulncorp-helpdesk-lab
+name: vulncorp-helpdesk
 owner: idorenyinbassey
 package: .
 
