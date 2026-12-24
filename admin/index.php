@@ -4,10 +4,33 @@ require_once dirname(__FILE__) . '/../includes/db.php';
 require_role('admin');
 
 $difficulty = get_difficulty($conn);
+
+// Read only the gateway secret's readiness state. This page is protected by
+// require_role('admin') above; never display, log, hash, or store the value.
+$gateway_password = getenv('VULNCORP_GATEWAY_PASSWORD');
+if (!is_string($gateway_password) || $gateway_password === '') {
+    $gateway_password = isset($_ENV['VULNCORP_GATEWAY_PASSWORD']) &&
+        is_string($_ENV['VULNCORP_GATEWAY_PASSWORD'])
+        ? $_ENV['VULNCORP_GATEWAY_PASSWORD']
+        : '';
+}
+if ($gateway_password === '' && isset($_SERVER['VULNCORP_GATEWAY_PASSWORD']) &&
+    is_string($_SERVER['VULNCORP_GATEWAY_PASSWORD'])) {
+    $gateway_password = $_SERVER['VULNCORP_GATEWAY_PASSWORD'];
+}
+$gateway_env_ready = strlen((string) $gateway_password) >= 20;
+unset($gateway_password);
 $res = mysqli_query($conn, "SELECT id, username, role, full_name, email FROM users ORDER BY id");
 include dirname(__FILE__) . '/../includes/header.php';
 ?>
 <h2>Admin Panel — Users</h2>
+<section style="margin:16px 0;padding:12px;border:1px solid #52647e;border-radius:8px;">
+    <h3>Gateway runtime environment check</h3>
+    <p>PHP environment variable:
+        <strong><?php echo $gateway_env_ready ? 'Available (minimum length met)' : 'Not available or below minimum'; ?></strong>
+    </p>
+    <p class="small">Diagnostic only. The student gateway remains disabled.</p>
+</section>
 <table>
 <tr><th>ID</th><th>Username</th><th>Role</th><th>Full name</th><th>Email</th><th>View profile</th></tr>
 <?php while ($row = mysqli_fetch_assoc($res)): ?>

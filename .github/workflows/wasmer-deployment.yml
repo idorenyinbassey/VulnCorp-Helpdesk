@@ -9,6 +9,7 @@ on:
     paths:
       - 'includes/db.php'
       - 'includes/header.php'
+      - 'admin/index.php'
       - 'index.php'
       - 'scripts/wasmer-init-db.php'
       - 'wasmer/**'
@@ -42,6 +43,7 @@ jobs:
         run: |
           php -l includes/db.php
           php -l includes/header.php
+          php -l admin/index.php
           php -l index.php
           php -l scripts/wasmer-init-db.php
           php -l wasmer/access_guard.php
@@ -75,6 +77,7 @@ jobs:
           runtime_ini = pathlib.Path("config/php.ini").read_text()
           anybuild = pathlib.Path("Anybuild").read_text()
           guard = pathlib.Path("wasmer/access_guard.php").read_text()
+          admin = pathlib.Path("admin/index.php").read_text()
 
           for ini in (root_ini, runtime_ini):
               assert "auto_prepend_file = /app/wasmer/access_guard.php" not in ini
@@ -95,6 +98,13 @@ jobs:
           assert "password_length" not in guard
           assert "PHP received" not in guard
           assert "CF_ACCESS_JWT_ASSERTION" in guard
+
+          # The runtime status is admin-only and never renders the secret value.
+          assert admin.index("require_role('admin');") < admin.index("getenv('VULNCORP_GATEWAY_PASSWORD')")
+          assert "Available (minimum length met)" in admin
+          assert "Not available or below minimum" in admin
+          assert "unset($gateway_password);" in admin
+          assert "echo $gateway_password" not in admin
 
           # Guard the shared page chrome and CSS against losing mobile support.
           header = pathlib.Path("includes/header.php").read_text()
