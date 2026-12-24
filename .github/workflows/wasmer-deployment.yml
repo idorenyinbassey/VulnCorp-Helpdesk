@@ -40,7 +40,6 @@ jobs:
           php -l includes/db.php
           php -l scripts/wasmer-init-db.php
           php -l wasmer/access_guard.php
-          php -l wasmer/router.php
 
       - name: Validate Wasmer configuration and access gate wiring
         run: |
@@ -60,17 +59,18 @@ jobs:
           command = manifest["command"][0]
           assert command["module"] == "php/php:php"
           assert "PHPRC=/config/" in command["annotations"]["wasi"]["env"]
-          assert "/app/wasmer/router.php" in command["annotations"]["wasi"]["main-args"]
+          assert command["annotations"]["wasi"]["main-args"] == [
+              "-t", "/app", "-S", "0.0.0.0:8080"
+          ]
 
           ini = pathlib.Path("php.ini").read_text()
           anybuild = pathlib.Path("Anybuild").read_text()
           guard = pathlib.Path("wasmer/access_guard.php").read_text()
-          router = pathlib.Path("wasmer/router.php").read_text()
           assert "auto_prepend_file = /app/wasmer/access_guard.php" in ini
-          assert "phpix -S 0.0.0.0:$PORT -t /app /app/wasmer/router.php" in anybuild
+          assert '"start": "phpix -S 0.0.0.0:$PORT -t /app"' in anybuild
+          assert "/app/wasmer/router.php" not in anybuild
           assert "php_serve(" in anybuild and "phpix = True" in anybuild
           assert "VULNCORP_GATEWAY_PASSWORD" in guard
           assert "CF_ACCESS_JWT_ASSERTION" in guard
-          assert "return false;" in router
-          print("Wasmer configuration and gateway wiring are valid.")
+          print("Wasmer configuration and PHP gateway wiring are valid.")
           PY
