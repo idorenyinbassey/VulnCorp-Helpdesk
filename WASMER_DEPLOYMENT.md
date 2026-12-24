@@ -1,9 +1,9 @@
 # Wasmer Edge deployment
 
 VulnCorp Helpdesk is an intentionally vulnerable training application. **Do not
-deploy it as an unrestricted public website.** Every browser request, including
-static assets, must pass the application-level access gate. The direct
-`wasmer.app` hostname is protected too.
+deploy it as an unrestricted public website.** PHP requests pass through the
+application-level access gate. The direct `wasmer.app` hostname is protected
+for PHP requests too.
 
 ## 1. Configure the app
 
@@ -49,22 +49,37 @@ shared password. Configure an Access self-hosted application and an allow
 policy limited to the intended students and trainer.
 
 The shared-password mode is used only when all three Cloudflare settings are
-absent. If neither mode is configured, requests fail closed with HTTP 503.
+absent. If neither mode is configured, PHP requests fail closed with HTTP 503.
 
-## 2. Pentesting-tool compatibility
+## 2. PHPix runtime limitation and static files
 
-Burp Suite, OWASP ZAP, SQLmap and browser developer tools can be used after
-gateway authentication. The browser/tool must retain and send the
-`VULNCORP_GATEWAY` session cookie. In Burp or ZAP, log in through the proxy
-and keep the cookie in the tool's cookie jar; for command-line tools, pass the
-cookie explicitly or use a proxy/session workflow that preserves it. Without
-that cookie, requests will receive the gateway page instead of reaching the
-exercise.
+PHPix's current built-in server rejects a router script together with `-S`.
+The supported startup command therefore serves `/app` without
+`wasmer/router.php`. The root `php.ini` is staged by Anybuild and sets
+`auto_prepend_file = /app/wasmer/access_guard.php`, so PHP requests are gated.
+
+**Important:** the built-in server serves existing static files directly,
+without running PHP's `auto_prepend_file`. CSS, JavaScript, images and other
+static files may therefore be reachable without the gateway password. Do not
+store secrets, private documents, database exports, student submissions or
+sensitive uploads under the public `/app` document root. This PHPix setup
+does not provide a complete all-request gateway until static-file access is
+handled by a supported edge/proxy mechanism.
+
+## 3. Pentesting-tool compatibility
+
+Burp Suite, OWASP ZAP, SQLmap and browser developer tools can be used on
+PHP-backed routes after gateway authentication. The browser/tool must retain
+and send the `VULNCORP_GATEWAY` session cookie. In Burp or ZAP, log in through
+the proxy and keep the cookie in the tool's cookie jar; for command-line tools,
+pass the cookie explicitly or use a proxy/session workflow that preserves it.
+Without that cookie, PHP routes will return the gateway page instead of
+reaching the exercise. Static files are not protected by this PHP gateway.
 
 Do not add WAF challenges or bot checks that block the intended lab traffic.
 Keep this deployment isolated from production systems and sensitive data.
 
-## 3. Initialize the managed database once
+## 4. Initialize the managed database once
 
 Wasmer injects `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME` and
 `DB_PASSWORD`. The PHP database connector maps these names, uses the supplied
@@ -78,21 +93,18 @@ setup instructions.
 Never paste database passwords or private keys into chat, source files, issue
 comments or pull requests. Set secrets only through Wasmer's secret manager.
 
-## 4. Verify before handing it to students
+## 5. Verify before handing it to students
 
-- Confirm the gateway page appears in a private/incognito browser.
+- Confirm the gateway page appears in a private/incognito browser for PHP routes.
 - Confirm an incorrect password is rejected and repeated failures are limited.
 - Confirm a correct password opens the existing Helpdesk login page.
-- Confirm the gateway remains open while navigating PHP pages and loading CSS,
-  JavaScript, images and downloadable lab resources.
 - Confirm Helpdesk login, logout and sessions still work independently.
-- Confirm Burp/ZAP can browse and test routes when the gateway cookie is sent.
-- Confirm direct access to the Wasmer hostname is still protected.
+- Confirm Burp/ZAP can browse and test PHP routes when the gateway cookie is sent.
+- Confirm which static files are publicly reachable and ensure none contain
+  private or sensitive data.
+- Confirm direct access to the Wasmer hostname is still gated for PHP routes.
 - Confirm the lab is not connected to production systems or sensitive data.
 
-The repository's `Anybuild` definition explicitly starts PHPix with
-`wasmer/router.php` as its router. The root `php.ini` is staged by Anybuild into
-PHP's scan directory and loads `wasmer/access_guard.php` before PHP requests.
-The older `config/php.ini` is not the file Anybuild's PHP provider stages.
 The `/data` volume stores PHP sessions and gateway rate-limit state across app
-restarts.
+restarts. The root `php.ini` is the file Anybuild's PHP provider stages; the
+older `config/php.ini` is not used by that provider.
