@@ -100,7 +100,7 @@ jobs:
           assert "CF_ACCESS_JWT_ASSERTION" in guard
 
           # The runtime status is admin-only and never renders the secret value.
-          assert admin.indexOf("require_role('admin');") < admin.indexOf("getenv('VULNCORP_GATEWAY_PASSWORD')")
+          assert admin.index("require_role('admin');") < admin.index("getenv('VULNCORP_GATEWAY_PASSWORD')")
           assert "Available (minimum length met)" in admin
           assert "Not available or below minimum" in admin
           assert "unset($gateway_password);" in admin
