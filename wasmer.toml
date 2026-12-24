@@ -11,5 +11,5 @@ module = "php/php:php"
 runner = "wasi"
 
 [command.annotations.wasi]
-main-args = ["-t", "/app", "-S", "0.0.0.0:8080"]
+main-args = ["-t", "/app", "-S", "0.0.0.0:8080", "/app/wasmer/router.php"]
 env = ["PHPRC=/config/"]

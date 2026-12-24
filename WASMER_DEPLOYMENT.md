@@ -1,10 +1,9 @@
 # Wasmer Edge deployment
 
 VulnCorp Helpdesk is an intentionally vulnerable training application. **Do not
-deploy it as an unrestricted public website.** The application-level Cloudflare
-Access guard in this deployment is fail-closed: requests without a valid
-Cloudflare Access JWT are rejected, including requests sent directly to the
-`wasmer.app` hostname.
+deploy it as an unrestricted public website.** Every browser request, including
+static assets, must pass the application-level access gate. The direct
+`wasmer.app` hostname is protected too.
 
 ## 1. Configure the app
 
@@ -14,71 +13,84 @@ Cloudflare Access JWT are rejected, including requests sent directly to the
    region, `fr-roub1`.
 3. Deploy from the repository root using the Wasmer CLI. The app configuration
    requests managed MySQL and a persistent `/data` volume.
-4. In the Wasmer app's Secrets/Environment settings, set these values:
-   - `CF_ACCESS_ISSUER`: the exact Cloudflare Access team issuer URL, for
-     example `https://example.cloudflareaccess.com`.
-   - `CF_ACCESS_AUD`: the Access application's audience tag.
-   - `CF_ACCESS_PUBLIC_KEY`: the PEM public key matching the signing key
-     Cloudflare uses for this Access application. Obtain it from the team's
-     Access certificate endpoint and keep it current when keys rotate.
-5. Configure a Cloudflare Access self-hosted application for the custom
-   hostname, and create an allow policy limited to the students and trainer.
-   Require the intended VPN/WARP or trusted-device posture in that policy.
-   Do not allow broad email domains or anonymous access.
+4. Choose exactly one access mode:
 
-The PHP runtime loads `wasmer/access_guard.php` automatically before every
-PHP request. It validates the RS256 signature, issuer, audience, expiry and
-not-before claim. Missing configuration returns HTTP 503; missing or invalid
-identity returns HTTP 403. The guard is separate from the intentionally
-vulnerable application login and does not alter its training exercises.
+### Option A — shared student gateway (works without a custom domain)
 
-**Do not promote the deployment until you have tested both URLs:** the
-Cloudflare-protected custom hostname must work for an authorized student, and
-the direct `https://vulncorp-helpdesk-lab.wasmer.app` hostname must return
-HTTP 403 without a Cloudflare Access JWT.
+In the Wasmer app's Secrets/Environment settings, create the secret:
 
-## 2. Initialize the managed database once
+- `VULNCORP_GATEWAY_PASSWORD`: a unique, randomly generated password of at
+  least 20 characters. Share it with enrolled students through a private channel.
+  Do not commit it to GitHub, put it in MySQL, or paste it into chat.
+
+The gateway uses a separate `VULNCORP_GATEWAY` session cookie, an eight-hour
+session, CSRF protection, and a per-IP limit of ten failed attempts per
+15 minutes. It stores sessions and rate-limit state on the persistent `/data`
+volume. Students enter this password once, then use their individual Helpdesk
+training accounts as usual.
+
+This is a shared access barrier, **not individual identity verification**.
+Anyone who receives the password can share it. Rotate it between cohorts or
+immediately if it is disclosed. For stronger access control, use Cloudflare
+Access with individual student identities.
+
+### Option B — Cloudflare Access
+
+Set all three Wasmer secrets:
+
+- `CF_ACCESS_ISSUER`: exact Cloudflare Access team issuer URL.
+- `CF_ACCESS_AUD`: the Access application's audience tag.
+- `CF_ACCESS_PUBLIC_KEY`: PEM public key matching the Access signing key.
+
+The application validates the RS256 signature, issuer, audience, expiry and
+not-before claim. If any Cloudflare setting is present, Cloudflare mode takes
+precedence; a partial configuration fails closed and does not fall back to the
+shared password. Configure an Access self-hosted application and an allow
+policy limited to the intended students and trainer.
+
+The shared-password mode is used only when all three Cloudflare settings are
+absent. If neither mode is configured, requests fail closed with HTTP 503.
+
+## 2. Pentesting-tool compatibility
+
+Burp Suite, OWASP ZAP, SQLmap and browser developer tools can be used after
+gateway authentication. The browser/tool must retain and send the
+`VULNCORP_GATEWAY` session cookie. In Burp or ZAP, log in through the proxy
+and keep the cookie in the tool's cookie jar; for command-line tools, pass the
+cookie explicitly or use a proxy/session workflow that preserves it. Without
+that cookie, requests will receive the gateway page instead of reaching the
+exercise.
+
+Do not add WAF challenges or bot checks that block the intended lab traffic.
+Keep this deployment isolated from production systems and sensitive data.
+
+## 3. Initialize the managed database once
 
 Wasmer injects `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME` and
-`DB_PASSWORD`. `includes/db.php` maps the Wasmer username/password names,
-uses the supplied nonstandard port, and requires TLS for this connection.
-The existing local and Docker connection defaults remain unchanged.
+`DB_PASSWORD`. The PHP database connector maps these names, uses the supplied
+port, and requires TLS for the managed database connection.
 
-After the database is provisioned and the app secrets are available, open a
-Wasmer app SSH session (or another supported PHP CLI session in the same
-runtime environment) and run this command from the application root:
-
-```sh
-php scripts/wasmer-init-db.php --confirm
-```
-
-Run this only once against a fresh managed database. The initializer removes
-the database-level DROP/CREATE/USE statements from `db_setup.sql` and creates
-the tables and seeded lab accounts inside Wasmer's provisioned database. It
-does not reset or drop the managed database. If initialization is interrupted
-after some tables have been created, use a fresh managed database before
-retrying; do not run the initializer repeatedly against a populated database.
+The current training database has already been populated. **Do not rerun the
+schema import or initializer against that populated database.** For a brand-new
+database only, follow the one-time initialization procedure in the project
+setup instructions.
 
 Never paste database passwords or private keys into chat, source files, issue
-comments or pull requests. Set them only through Wasmer's secret manager.
+comments or pull requests. Set secrets only through Wasmer's secret manager.
 
-## 3. Verify before handing it to students
+## 4. Verify before handing it to students
 
-- Confirm the database connection and that the dashboard loads.
-- Confirm PHP sessions survive separate requests and app restarts; the
-  `/data` volume stores session files.
-- Confirm uploaded-file behavior and decide whether student uploads should be
-  retained or cleared between cohorts.
-- Test the Cloudflare-protected hostname with an authorized student account.
-- Test the direct Wasmer hostname without an Access token; it must return 403.
+- Confirm the gateway page appears in a private/incognito browser.
+- Confirm an incorrect password is rejected and repeated failures are limited.
+- Confirm a correct password opens the existing Helpdesk login page.
+- Confirm the gateway remains open while navigating PHP pages and loading CSS,
+  JavaScript, images and downloadable lab resources.
+- Confirm Helpdesk login, logout and sessions still work independently.
+- Confirm Burp/ZAP can browse and test routes when the gateway cookie is sent.
+- Confirm direct access to the Wasmer hostname is still protected.
 - Confirm the lab is not connected to production systems or sensitive data.
 
-## Platform notes
-
-Wasmer Edge apps are public HTTPS endpoints by default. The Access guard is
-therefore mandatory; Cloudflare DNS/proxy configuration alone is not enough
-because the direct Wasmer hostname remains reachable. Wasmer's managed MySQL
-database is currently available in `fr-roub1`; the PHP connection uses TLS
-without certificate-chain verification because Wasmer issues its database
-certificate from a private CA. The database itself remains persistent across
-app deployments.
+The Wasmer PHP runtime uses `config/php.ini` to load the access guard before
+PHP requests. The PHP built-in server uses `wasmer/router.php` so static assets
+also pass through that guard. The `/data` volume stores PHP sessions and
+gateway rate-limit state across app restarts.
