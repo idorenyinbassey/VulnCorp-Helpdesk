@@ -261,9 +261,10 @@ $lang_banner = $lang_header;
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VulnCorp Helpdesk - Login</title>
 <link rel="canonical" href="<?php echo $canonical_href; ?>">
-<link rel="stylesheet" href="<?php echo app_base(); ?>/assets/style.css">
+<link rel="stylesheet" href="<?php echo app_base(); ?>/assets/style.css?v=mobile-1">
 </head>
 <body>
 <div class="topbar">
