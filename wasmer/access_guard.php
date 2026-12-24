@@ -53,6 +53,17 @@ if (!is_array($header) || !is_array($claims) || $signature === false ||
     wasmer_access_deny(403, 'Access token is invalid.');
 }
 
+// The mounted Wasmer volume starts empty. Create persistent PHP runtime
+// directories before any application endpoint attempts to start a session.
+foreach (array('/data/sessions', '/data/tmp') as $runtime_dir) {
+    if (!is_dir($runtime_dir) && !@mkdir($runtime_dir, 0700, true) && !is_dir($runtime_dir)) {
+        wasmer_access_deny(503, 'Persistent application storage is unavailable.');
+    }
+    if (!is_writable($runtime_dir)) {
+        wasmer_access_deny(503, 'Persistent application storage is not writable.');
+    }
+}
+
 $now = time();
 $token_audiences = isset($claims['aud']) ? $claims['aud'] : array();
 if (!is_array($token_audiences)) {
