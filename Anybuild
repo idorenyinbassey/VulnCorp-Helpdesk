@@ -13,6 +13,6 @@ php_serve(
     build,
     name = "vulncorp-helpdesk-lab",
     commands = {
-        "start": "phpix -S 0.0.0.0:$PORT -t /app /app/wasmer/router.php",
+        "start": "phpix -S 0.0.0.0:$PORT -t /app",
     },
 )
