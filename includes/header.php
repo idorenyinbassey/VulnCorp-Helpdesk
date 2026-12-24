@@ -20,8 +20,9 @@ if ($_header_difficulty === 'hard' || $_header_difficulty === 'expert') {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VulnCorp Helpdesk</title>
-<link rel="stylesheet" href="<?php echo app_base(); ?>/assets/style.css">
+<link rel="stylesheet" href="<?php echo app_base(); ?>/assets/style.css?v=mobile-1">
 </head>
 <body data-difficulty="<?php echo htmlspecialchars($_header_difficulty); ?>">
 <div class="topbar">
