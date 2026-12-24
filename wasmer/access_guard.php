@@ -95,6 +95,8 @@ if ($cf_configured) {
     return;
 }
 
+require_once __DIR__ . '/password_auth.php';
+
 // Shared-password mode. Keep this cookie separate from the Helpdesk's
 // intentionally vulnerable PHPSESSID so logout and lab exercises are unaffected.
 // PHP deployments differ in which environment-variable interfaces they populate.
@@ -190,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Too many attempts. Wait 15 minutes before trying again.';
     } else {
         $provided = isset($_POST['gateway_password']) ? (string) $_POST['gateway_password'] : '';
-        if (hash_equals($password, $provided)) {
+        if (wasmer_gateway_password_matches($password, $provided)) {
             session_regenerate_id(true);
             $_SESSION['gateway_authenticated'] = true;
             $_SESSION['gateway_expires'] = $now + 28800;

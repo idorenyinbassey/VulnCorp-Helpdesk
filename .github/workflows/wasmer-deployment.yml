@@ -47,6 +47,9 @@ jobs:
           php -l index.php
           php -l scripts/wasmer-init-db.php
           php -l wasmer/access_guard.php
+          php -l wasmer/password_auth.php
+          php -l tests/wasmer_gateway_password_test.php
+          php tests/wasmer_gateway_password_test.php
 
       - name: Validate Wasmer configuration, public-access mode, and responsive layout
         run: |
