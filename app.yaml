@@ -1,0 +1,19 @@
+kind: wasmer.io/App.v0
+name: vulncorp-helpdesk-lab
+owner: idorenyinbassey
+package: .
+
+redirect:
+  force_https: true
+
+capabilities:
+  database:
+    engine: mysql
+
+locality:
+  regions:
+    - fr-roub1
+
+volumes:
+  - name: vulncorp-data
+    mount: /data

@@ -19,14 +19,46 @@ if (function_exists('mysqli_report')) {
 }
 
 $DB_HOST = getenv('DB_HOST') !== false ? getenv('DB_HOST') : 'localhost';
-$DB_USER = getenv('DB_USER') !== false ? getenv('DB_USER') : 'root';        // change to a dedicated low-priv user if you prefer; see README
-$DB_PASS = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';             // set this to match your MySQL root/user password on Metasploitable2
+$DB_USER = getenv('DB_USER') !== false ? getenv('DB_USER') :
+    (getenv('DB_USERNAME') !== false ? getenv('DB_USERNAME') : 'root');
+$DB_PASS = getenv('DB_PASS') !== false ? getenv('DB_PASS') :
+    (getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : '');
 $DB_NAME = getenv('DB_NAME') !== false ? getenv('DB_NAME') : 'vulnapp';
-// Environment variables let the Docker deployment (docker/) point this at
-// its own db container without touching these defaults, which stay exactly
-// as Metasploitable2 needs them when no env vars are set.
+$DB_PORT = getenv('DB_PORT');
 
-$conn = mysqli_connect($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
+// Wasmer Edge managed MySQL uses a non-standard port and requires TLS.
+// Keep the original connection path unchanged for Metasploitable2 and
+// Docker, where DB_PORT is not set. Wasmer issues certificates from a
+// private CA, so TLS is enabled without server-certificate verification,
+// matching Wasmer's documented client requirement.
+if ($DB_PORT !== false && $DB_PORT !== '') {
+    $conn = mysqli_init();
+    if (!$conn) {
+        die('Database connection failed: unable to initialize mysqli');
+    }
+
+    if (!defined('MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT')) {
+        die('Database connection failed: this PHP mysqli build lacks the required TLS option');
+    }
+
+    $ssl_flags = MYSQLI_CLIENT_SSL | MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT;
+    $connected = mysqli_real_connect(
+        $conn,
+        $DB_HOST,
+        $DB_USER,
+        $DB_PASS,
+        $DB_NAME,
+        (int) $DB_PORT,
+        null,
+        $ssl_flags
+    );
+    if (!$connected) {
+        die('Database connection failed: ' . mysqli_connect_error());
+    }
+} else {
+    // Local lab and Docker defaults remain unchanged.
+    $conn = mysqli_connect($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
+}
 if (!$conn) {
     // Verbose errors are part of "simple" mode on purpose (info disclosure).
     die('Database connection failed: ' . mysqli_connect_error());
