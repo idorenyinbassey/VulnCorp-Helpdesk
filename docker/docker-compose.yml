@@ -3,15 +3,24 @@ services:
     image: mariadb:10.11
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: vulncorp_lab
-      MYSQL_DATABASE: vulnapp
+      MARIADB_ROOT_PASSWORD: ${VULNCORP_DB_ROOT_PASSWORD:?Run ./init-local-env.sh first}
+      MARIADB_DATABASE: vulnapp
+      MARIADB_USER: vulnapp
+      MARIADB_PASSWORD: ${VULNCORP_DB_PASSWORD:?Run ./init-local-env.sh first}
     volumes:
       - ../db_setup.sql:/docker-entrypoint-initdb.d/db_setup.sql:ro
+      - vulncorp_db_data:/var/lib/mysql
+    networks:
+      - lab
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 20s
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
 
   web:
     build:
@@ -23,8 +32,23 @@ services:
         condition: service_healthy
     environment:
       DB_HOST: db
-      DB_USER: root
-      DB_PASS: vulncorp_lab
+      DB_USER: vulnapp
+      DB_PASS: ${VULNCORP_DB_PASSWORD:?Run ./init-local-env.sh first}
       DB_NAME: vulnapp
     ports:
-      - "8080:80"
+      # Host access is loopback-only. Use Tailscale Serve for remote students.
+      - "127.0.0.1:8080:80"
+    networks:
+      - lab
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+
+networks:
+  lab:
+    internal: true
+
+volumes:
+  vulncorp_db_data:
