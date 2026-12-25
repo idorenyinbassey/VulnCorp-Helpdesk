@@ -29,7 +29,7 @@ From a terminal on the lab host:
 ```bash
 git clone https://github.com/idorenyinbassey/VulnCorp-Helpdesk.git
 cd VulnCorp-Helpdesk/docker
-./init-local-env.sh
+sh ./init-local-env.sh
 docker compose up -d --build
 ```
 
