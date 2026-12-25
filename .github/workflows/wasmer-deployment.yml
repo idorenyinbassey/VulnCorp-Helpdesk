@@ -20,6 +20,9 @@ on:
       - 'app.yaml'
       - 'wasmer.toml'
       - 'WASMER_DEPLOYMENT.md'
+      - 'docker/**'
+      - '.dockerignore'
+      - '.gitignore'
       - '.github/workflows/wasmer-deployment.yml'
 
 permissions:
@@ -39,7 +42,7 @@ jobs:
           extensions: mysqli, openssl
           coverage: none
 
-      - name: Lint deployment PHP
+      - name: Lint deployment PHP and local lab setup
         run: |
           php -l includes/db.php
           php -l includes/header.php
@@ -50,8 +53,9 @@ jobs:
           php -l wasmer/password_auth.php
           php -l tests/wasmer_gateway_password_test.php
           php tests/wasmer_gateway_password_test.php
+          sh -n docker/init-local-env.sh
 
-      - name: Validate Wasmer configuration, public-access mode, and responsive layout
+      - name: Validate Wasmer configuration, private Docker lab, and responsive layout
         run: |
           python -m pip install --disable-pip-version-check pyyaml
           python - <<'PY'
@@ -109,6 +113,35 @@ jobs:
           assert "unset($gateway_password);" in admin
           assert "echo $gateway_password" not in admin
 
+          # Docker lab must be private by default and must not contain fixed credentials.
+          compose = yaml.safe_load(pathlib.Path("docker/docker-compose.yml").read_text())
+          services = compose["services"]
+          assert "ports" not in services["db"]
+          assert services["web"]["ports"] == ["127.0.0.1:8080:80"]
+          assert services["web"]["environment"]["DB_USER"] == "vulnapp"
+          assert services["db"]["environment"]["MARIADB_USER"] == "vulnapp"
+          assert services["db"]["environment"]["MARIADB_DATABASE"] == "vulnapp"
+          assert services["db"]["environment"]["MARIADB_ROOT_PASSWORD"].startswith("${VULNCORP_DB_ROOT_PASSWORD:")
+          assert services["db"]["environment"]["MARIADB_PASSWORD"].startswith("${VULNCORP_DB_PASSWORD:")
+          assert services["web"]["environment"]["DB_PASS"].startswith("${VULNCORP_DB_PASSWORD:")
+          assert compose["networks"]["lab"]["internal"] is True
+          assert services["web"]["security_opt"] == ["no-new-privileges:true"]
+          assert services["web"]["pids_limit"] <= 128
+          assert services["db"]["pids_limit"] <= 128
+
+          init_script = pathlib.Path("docker/init-local-env.sh").read_text()
+          assert "openssl rand -hex 32" in init_script
+          assert "umask 077" in init_script and "chmod 600 .env" in init_script
+          assert "Refusing to overwrite" in init_script
+          assert ".env" in pathlib.Path(".gitignore").read_text()
+          dockerignore = pathlib.Path(".dockerignore").read_text()
+          for excluded in ("docker/", "db_setup.sql", ".env", "**/.env"):
+              assert excluded in dockerignore
+
+          dockerfile = pathlib.Path("docker/Dockerfile").read_text()
+          assert "chmod 770 /var/www/html/uploads" in dockerfile
+          assert "chmod -R 777" not in dockerfile
+
           # Guard the shared page chrome and CSS against losing mobile support.
           header = pathlib.Path("includes/header.php").read_text()
           css = pathlib.Path("assets/style.css").read_text()
@@ -120,5 +153,5 @@ jobs:
           assert "@media (max-width: 768px)" in css
           assert "@media (max-width: 600px)" in css
           assert "overflow-x:auto" in css
-          print("Wasmer configuration and responsive layout checks passed.")
+          print("Wasmer configuration, private Docker lab, and responsive layout checks passed.")
           PY
