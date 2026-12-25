@@ -1,2 +1,14 @@
 .git
-docker/*.log
+.github
+docker/
+tests/
+scripts/
+.env
+**/.env
+*.md
+Anybuild
+app.yaml
+wasmer.toml
+php.ini
+config/
+db_setup.sql
