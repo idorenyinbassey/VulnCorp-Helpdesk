@@ -1,114 +1,100 @@
-# VulnCorp Helpdesk — Docker deployment
+# VulnCorp Helpdesk — private Docker lab
 
-A modern alternative to the Metasploitable2 deployment path in the
-main README — same app, same 39 challenges, same Toolkit and feedback
-tools, no SSH/scp/init.d/network-conflict dance.
+This deployment runs the intentionally vulnerable VulnCorp Helpdesk application as a **private training target**. It is designed for a lab machine that students reach over a campus LAN or a private overlay network such as Tailscale.
 
-**Worth being clear about when this actually helps:** Docker pays off
-when you already have it running somewhere — a laptop with Docker
-Desktop, a CI pipeline, a host you don't want to install Apache/PHP/
-MariaDB directly onto. If you're creating a **dedicated VM just for
-this app**, Docker doesn't save you anything — you still have to
-provision that VM either way, so a native install
-(`setup-modern.sh`, from the repo root, documented in the main
-README's section 2) is simpler for that specific case. This file
-covers the Docker path for when it *is* the better fit.
+Do not publish this vulnerable application directly to the internet. Do not use real credentials, personal data, or production systems in this lab.
 
-**Nothing about the vulnerable app changed for this.** The only
-non-cosmetic code change anywhere in this repo for Docker support is
-`includes/db.php` reading `DB_HOST`/`DB_USER`/`DB_PASS`/`DB_NAME` from
-environment variables when present, falling back to the exact same
-defaults Metasploitable2 needs when they're not set. Everything else —
-every challenge, every difficulty tier, every deliberate bug — is
-identical to the Metasploitable2 deployment.
+## Security properties
 
-## Quick start
+- The web port is published only on host loopback: `127.0.0.1:8080`.
+- Tailscale Serve can proxy the loopback service to authenticated devices in your tailnet over HTTPS. Do not enable Tailscale Funnel.
+- The web and database containers share an internal Docker network with external connectivity disabled.
+- The application connects as a dedicated `vulnapp` database user, not MariaDB root.
+- Database passwords are generated locally into an ignored `.env` file with owner-only permissions. They are not committed to Git.
+- The database has a named volume so it survives container recreation. Remove that volume only when you intend to wipe student data.
+- The web container has resource and process limits, and Apache's upload directory is writable only by the application user.
+
+These controls reduce exposure; they do not make the deliberately vulnerable application safe for production. Keep the host patched, restrict who can join the tailnet, and use a dedicated lab machine where possible.
+
+## Requirements
+
+- A supported Linux host (recommended) with Docker Engine and the Docker Compose plugin.
+- Git and OpenSSL.
+- For remote students: Tailscale installed and connected on the host and each student's device. Enable MagicDNS and HTTPS certificates for Tailscale Serve.
+
+## Start the lab
+
+From a terminal on the lab host:
 
 ```bash
 git clone https://github.com/idorenyinbassey/VulnCorp-Helpdesk.git
 cd VulnCorp-Helpdesk/docker
-docker compose up -d
-```
-
-Then browse to **http://localhost:8080/** and log in with any of the
-seeded accounts (see the main README's credentials table).
-
-To reset (fresh database, re-pull the latest code into the image):
-```bash
-docker compose down -v
+./init-local-env.sh
 docker compose up -d --build
 ```
 
-## What's in `docker/`
+The initialization script generates two independent random 256-bit passwords and writes them to `docker/.env` with mode `0600`. It refuses to overwrite an existing file. Keep this file private and do not send its contents to anyone.
 
-- `Dockerfile` — PHP 8.2 + Apache (`php:8.2-apache`), `mysqli` extension
-  installed, app copied in and permissions fixed (including the
-  world-writable `uploads/` the upload module needs).
-- `docker-compose.yml` — two services: `db` (official `mariadb:10.11`,
-  schema auto-loaded from `../db_setup.sql` via the standard
-  `docker-entrypoint-initdb.d` mechanism) and `web` (built from the
-  Dockerfile above, waits for `db`'s healthcheck before starting,
-  exposed on `localhost:8080`).
+Open **http://127.0.0.1:8080/** on the lab host. The database is initialized from the repository's `db_setup.sql` on its first start. Use the documented seeded training accounts from the main README; these accounts are intentionally weak and must remain confined to this isolated lab.
 
-That's the whole shipped setup — two files, one command.
+Useful commands (run from `docker/`):
 
-## Why PHP 8.2 here but PHP 5.2 on Metasploitable2?
+```bash
+docker compose ps
+docker compose logs --tail=100
+docker compose stop
+docker compose start
+```
 
-The app was built to run correctly on *both*. `includes/compat.php`
-polyfills the handful of functions PHP 5.2 lacks (`hash_equals`,
-`random_bytes`, a `mysqli_stmt_get_result` fallback for mysqli builds
-without mysqlnd) behind `function_exists()` guards — so on PHP 8.2
-those polyfills simply never activate, since the real functions
-already exist, and the app behaves identically either way. This was
-verified directly: every core exploit (SQLi bypass, the IDOR account
-takeover, command injection, stored XSS, the race condition) was
-re-tested against a real Apache + mod_php + MariaDB stack running
-modern PHP, not just against the PHP 5.2 target, and behaved the same.
+To rebuild the web image after pulling code changes:
 
-## A note on how this was verified
+```bash
+git pull --ff-only
+docker compose up -d --build
+```
 
-The sandbox this was built in can't reach Docker Hub (its network
-egress is allowlisted to a handful of package registries, and
-`registry-1.docker.io` isn't one of them) — so `docker/Dockerfile` and
-`docker/docker-compose.yml` above, which use the official
-`php:8.2-apache` and `mariadb:10.11` images, couldn't be built and run
-directly in that environment.
+## Give remote students private access with Tailscale
 
-To actually verify the orchestration logic (not just review it),
-equivalent images were built from a locally-debootstrapped Ubuntu base
-(pulling only from Ubuntu's own package archive, not Docker Hub) with
-the same packages installed via `apt` instead of pulled as pre-built
-images. Those stand-ins live alongside the real files for reference:
-`Dockerfile.devtest`, `Dockerfile.db.devtest`, `docker-compose.devtest.yml`,
-and `devtest-db-entrypoint.sh` (a small script replicating enough of
-the official MariaDB image's first-boot behavior — reading
-`MYSQL_ROOT_PASSWORD`/`MYSQL_DATABASE`, running `*.sql` files from
-`/docker-entrypoint-initdb.d/` — to prove the compose file's env-var
-wiring and healthcheck-gated startup actually work).
+1. Install Tailscale on the lab host and each student device, and enroll them in the same tailnet.
+2. Configure your tailnet access policy so only the intended student group or explicitly approved users can reach the lab host. Do not rely on the tailnet's default policy for a class.
+3. On the lab host, run:
 
-Running the full stack that way and testing through the exposed port
-confirmed: the schema auto-loads correctly, the web container connects
-to the db container over the Docker network via `DB_HOST=db`, the
-SQLi auth bypass and other core exploits work identically to the
-native deployment, and the race-condition module (which specifically
-needs multi-process concurrency — see the main README's note on this)
-behaves the same as it did against a native Apache install: ~5/15
-successful claims at simple tier with naive concurrent `curl`.
+   ```bash
+   tailscale serve --bg 8080
+   tailscale serve status
+   ```
 
-If you hit an issue with the real `docker compose up` that this
-verification didn't catch, it's most likely something specific to the
-official images that the local stand-ins don't perfectly replicate —
-worth checking the difference against `Dockerfile.devtest` /
-`Dockerfile.db.devtest` first.
+4. Tailscale prints an HTTPS `*.ts.net` address available within your tailnet. Share that address only with enrolled students.
+5. Confirm that an enrolled student can open the lab, and that a device outside the tailnet cannot.
+6. Never run `tailscale funnel` for this application. Funnel is the public-internet sharing feature; Serve is the tailnet-only feature.
 
-## Limitations vs. the Metasploitable2 deployment
+Tailscale Serve forwards to the host's loopback port, so the Docker-published port remains unavailable directly on the LAN and public interfaces. See the official [Tailscale private Docker server guide](https://tailscale.com/docs/solutions/host-private-server-docker) and [Tailscale Serve documentation](https://tailscale.com/docs/features/tailscale-serve).
 
-- No other Metasploitable2 services (vsftpd 2.3.4, the other
-  intentionally-vulnerable web apps, etc.) — this is VulnCorp Helpdesk
-  alone, not a Metasploitable2 replacement. If a lesson needs those,
-  keep the Metasploitable2 path.
-- `uploads/` is not a named volume, so it resets whenever the
-  container is recreated (`down` + `up`, or `--build`) — matching the
-  training-lab expectation that a reset means a clean slate. Plain
-  `stop`/`start` (no `down`) preserves it if you want persistence
-  across a restart without a fresh install.
+For a campus LAN instead of Tailscale, do not change the Docker binding to `0.0.0.0` casually. If you choose LAN access, explicitly bind to a private host address and enforce a default-deny host firewall that permits only the campus subnet.
+
+## Student accounts and reset procedure
+
+- Give each student an individual application account; do not share the seeded admin account.
+- Keep the tailnet membership list and application account list limited to the current class.
+- Use disposable exercise data only.
+- To stop the lab without deleting its database:
+
+  ```bash
+  docker compose down
+  ```
+
+- To permanently erase the database and its student data, then start with a fresh schema:
+
+  ```bash
+  docker compose down -v
+  docker compose up -d --build
+  ```
+
+The last command deletes the named database volume. Back up nothing unless you intentionally need to retain training records.
+
+## Operational notes
+
+- Containers have no general outbound network access on the internal Docker network. This is intentional: exercises should target the lab application itself, not other internet hosts.
+- The host still needs internet access to pull Docker images and update the source before the containers start.
+- If students need exercises that require outbound callbacks or access to other lab targets, design a separate, explicitly scoped lab network rather than enabling unrestricted egress on this deployment.
+- The application remains intentionally vulnerable. Do not connect it to production databases, shared infrastructure, or services containing real data.
